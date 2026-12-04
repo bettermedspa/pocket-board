@@ -42,3 +42,36 @@ a {
   margin: 0 0 6px;
   word-break: break-all;
 }
+
+h2 { margin: 14px 0 6px; font-size: 15px; }
+.asof { color: var(--tg-theme-hint-color, #707579); margin-bottom: 8px; }
+.asof.old { color: #c0392b; font-weight: 600; }
+.health { padding: 6px 10px; border-radius: 8px; margin: 4px 0; }
+.health.ok { background: #e3f4e6; color: #1e6b2c; }
+.health.red { background: #fbe0de; color: #a32117; }
+.health.amber { background: #fdf0d2; color: #8a5a00; }
+.row { margin: 6px 0; padding: 10px 12px; border-radius: 10px; background: var(--tg-theme-secondary-bg-color, #f1f1f1); }
+.row.open { cursor: pointer; }
+.rowtop { display: flex; align-items: center; gap: 8px; }
+.rowtitle { flex: 1; font-weight: 600; overflow-wrap: anywhere; }
+.chev { font-size: 20px; }
+.detail { margin-top: 2px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.badge { padding: 2px 8px; border-radius: 10px; font-size: 12px; white-space: nowrap; }
+.badge.pass { background: #e3f4e6; color: #1e6b2c; }
+.badge.fail { background: #fbe0de; color: #a32117; }
+.badge.none { background: #e6e6e6; color: #555; }
+.foldbtn, .tab, .back, .close { font: inherit; border: 0; border-radius: 8px; padding: 8px 12px; cursor: pointer;
+  background: var(--tg-theme-button-color, #2481cc); color: var(--tg-theme-button-text-color, #ffffff); }
+.foldbtn { margin-top: 14px; width: 100%; text-align: left; }
+.hidden { display: none; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.tab { background: var(--tg-theme-secondary-bg-color, #f1f1f1); color: var(--tg-theme-text-color, #000000); }
+.tab.on { background: var(--tg-theme-button-color, #2481cc); color: var(--tg-theme-button-text-color, #ffffff); }
+.back { margin-bottom: 8px; }
+.close { width: 100%; margin-top: 12px; }
+.line { margin: 2px 0; overflow-wrap: anywhere; }
+.text, .file { white-space: pre-wrap; overflow-wrap: anywhere; }
+.entry, .item { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: var(--tg-theme-secondary-bg-color, #f1f1f1); }
+.entryhead { font-weight: 600; overflow-wrap: anywhere; }
+.label { margin-top: 6px; color: var(--tg-theme-hint-color, #707579); }
+.foot { margin-top: 14px; font-weight: 600; overflow-wrap: anywhere; }

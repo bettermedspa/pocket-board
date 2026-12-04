@@ -53,6 +53,142 @@
     return snap;
   }
 
+  var LEVEL_CLASS = { red: "red", amber: "amber" };
+
+  function esc(s) {
+    return String(s === null || s === undefined ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function ago(seconds) {
+    var s = Math.max(0, Number(seconds) || 0);
+    if (s < 60) return "now";
+    if (s < 3600) return Math.floor(s / 60) + "m";
+    if (s < 86400) return Math.floor(s / 3600) + "h";
+    return Math.floor(s / 86400) + "d";
+  }
+
+  function label(n, title) {
+    var t = String(title === null || title === undefined ? "" : title);
+    t = t.replace(new RegExp("^(?:P|Project\\s*)?" + Number(n) + "\\b[\\s:.]*", "i"), "").trim();
+    return "P" + n + (t ? " " + t : "");
+  }
+
+  function fileSize(bytes) {
+    var b = Number(bytes) || 0;
+    if (b < 1024) return b + " bytes";
+    if (b < 1048576) return Math.round(b / 1024) + " KB";
+    return (b / 1048576).toFixed(1) + " MB";
+  }
+
+  function badge(row) {
+    if (typeof row.job !== "number" || typeof row.score !== "number") return '<span class="badge none">no Job</span>';
+    var line = typeof row.line === "number" ? row.line : 30;
+    var cls = row.score < line ? "pass" : "fail";
+    return '<span class="badge ' + cls + '">J' + esc(row.job) + " " + esc(row.score.toFixed(1)) + "%</span>";
+  }
+
+  function rowHtml(row, snap) {
+    var since = "";
+    if (typeof row.since === "number" && typeof snap.at === "number") {
+      since = "since " + esc(row.since_hm) + " (" + esc(ago(snap.at - row.since)) + ")";
+    }
+    var review = snap.review;
+    var opens = row.stage === "ready" && review && review.n === row.n;
+    var extra = "";
+    if (row.stage === "ready" && !opens) extra = '<div class="hint">Tap Review on its message to load it here</div>';
+    var tag = opens ? '<div class="row open" data-go="review" role="button" tabindex="0">' : '<div class="row">';
+    return tag + '<div class="rowtop"><span class="rowtitle">' + esc(label(row.n, row.title)) + "</span>" + badge(row) +
+      (opens ? '<span class="chev">›</span>' : "") + "</div>" +
+      (row.detail ? '<div class="detail">' + esc(row.detail) + "</div>" : "") +
+      (since ? '<div class="hint">' + since + "</div>" : "") + extra + "</div>";
+  }
+
+  function section(title, rows, snap) {
+    if (!rows.length) return "";
+    return '<section><h2>' + esc(title) + "</h2>" + rows.map(function (r) { return rowHtml(r, snap); }).join("") + "</section>";
+  }
+
+  function renderDashboard(snap, nowSec) {
+    var rows = Array.isArray(snap.rows) ? snap.rows : [];
+    var by = function (f) { return rows.filter(f); };
+    var age = nowSec - snap.at;
+    var old = age > 600;
+    var head = '<h1>Horizon</h1><div class="asof' + (old ? " old" : "") + '">as of ' + esc(snap.at_hm) + " (" + esc(ago(age)) +
+      " ago)" + (old ? " old: the bridge may be down" : "") + "</div>";
+    var health = Array.isArray(snap.health) ? snap.health : [];
+    var hl = health.length ? health.map(function (h) {
+      return '<div class="health ' + (LEVEL_CLASS[h.level] || "amber") + '">' + esc(h.text) + "</div>";
+    }).join("") : '<div class="health ok">All running</div>';
+    var room = by(function (r) { return r.stage === "room"; });
+    var fold = room.length ? '<section><button class="foldbtn" data-fold="room">Waiting on the data room (' + room.length +
+      ')</button><div class="foldbody hidden" id="fold-room">' + room.map(function (r) { return rowHtml(r, snap); }).join("") +
+      "</div></section>" : "";
+    return head + hl +
+      section("Needs you", by(function (r) { return r.stage === "needs_you"; }), snap) +
+      section("Ready for Submit", by(function (r) { return r.stage === "ready"; }), snap) +
+      section("Running", by(function (r) {
+        return r.stage === "job" || r.stage === "filing" || r.stage === "building" || r.stage === "idle";
+      }), snap) + fold;
+  }
+
+  var TABS = ["statement", "context", "rubric", "rejections", "files"];
+
+  function text(s) { return '<div class="text">' + esc(s) + "</div>"; }
+
+  function line(s) { return s ? '<div class="line">' + esc(s) + "</div>" : ""; }
+
+  function renderEntry(e) {
+    var kind = e.kind === "accept" ? "Accept" : "Reject";
+    var finding = e.finding ? text(e.finding) : '<div class="hint">Finding text not on record</div>';
+    return '<div class="entry"><div class="entryhead">#' + esc(e.n) + " " + kind + " · " +
+      esc(e.source ? e.source : "source not on record") + "</div>" +
+      '<div class="label">Finding:</div>' + finding +
+      (e.short ? '<div class="hint">(shortened: the full text is in the rejections file in the chat)</div>' : "") +
+      '<div class="label">Reply filed:</div>' + text(e.reply) + "</div>";
+  }
+
+  function renderReview(snap, nowSec, tab) {
+    var r = snap.review;
+    if (!r) return '<p class="hint">No review is loaded.</p>';
+    var rubric = Array.isArray(r.rubric) ? r.rubric : [];
+    var entries = Array.isArray(r.entries) ? r.entries : [];
+    var files = Array.isArray(r.files) ? r.files : [];
+    var names = { statement: "Statement", context: "Context", rubric: "Rubric (" + rubric.length + ")",
+      rejections: "Rejections (" + entries.length + ")", files: "Files (" + files.length + ")" };
+    var cur = TABS.indexOf(tab) >= 0 ? tab : "statement";
+    var body;
+    if (cur === "statement") body = text(r.ps);
+    else if (cur === "context") body = text(r.context);
+    else if (cur === "rubric") {
+      body = rubric.map(function (i) {
+        return '<div class="item"><span class="hint">' + esc(i.n) + ". (" + esc(i.weight) + ")</span>" + text(i.text) + "</div>";
+      }).join("");
+    } else if (cur === "rejections") body = entries.map(renderEntry).join("");
+    else {
+      body = '<div class="hint">In the chat, under ' + esc("P" + r.n + "'s") + " Ready message</div>" + files.map(function (f) {
+        return '<div class="file">' + esc(f.name + "  " + fileSize(f.size) + "  " +
+          (f.role === "ground truth" ? "Ground Truth" : "created data file")) + "</div>";
+      }).join("");
+    }
+    var tabs = TABS.map(function (t) {
+      return '<button class="tab' + (t === cur ? " on" : "") + '" data-tab="' + t + '">' + esc(names[t]) + "</button>";
+    }).join("");
+    var score = typeof r.job === "number" ? "Job " + r.job + (r.score_text ? ": " + r.score_text : "") : "";
+    return '<button class="back" data-go="dashboard">Dashboard</button><h1>' + esc(label(r.n, r.title)) + "</h1>" +
+      line("Filing " + (r.filed === null || r.filed === undefined ? "" : r.filed)) + line(score) + line(r.checklist) + line(r.qa) +
+      line(r.feedback) + line(r.ai) + line(r.state) +
+      '<div class="tabs">' + tabs + '</div><div class="tabbody">' + body + "</div>" +
+      '<div class="foot">' + esc("To submit: close this and tap Submit on P" + r.n + "'s message (filing " + r.filed + ").") +
+      '</div><button class="close" data-close>Close</button>';
+  }
+
+  function startView(snap, nowSec) {
+    return snap && snap.review && typeof snap.open_review_until === "number" && nowSec < snap.open_review_until ?
+      "review" : "dashboard";
+  }
+
   function el(tag, text, cls) {
     var node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
@@ -78,6 +214,39 @@
     app.appendChild(list);
   }
 
+  function drawViews(app, snap, tg) {
+    var state = { view: startView(snap, Date.now() / 1000), tab: "statement" };
+    function draw() {
+      var now = Date.now() / 1000;
+      app.innerHTML = state.view === "review" ? renderReview(snap, now, state.tab) : renderDashboard(snap, now);
+      if (tg && tg.BackButton) {
+        if (state.view === "review") tg.BackButton.show(); else tg.BackButton.hide();
+      }
+    }
+    function toDashboard() { state.view = "dashboard"; draw(); }
+    app.addEventListener("click", function (ev) {
+      var node = ev.target && ev.target.closest ? ev.target.closest("[data-go],[data-tab],[data-fold],[data-close]") : null;
+      if (!node) return;
+      if (node.hasAttribute("data-close")) {
+        if (tg && tg.close) tg.close();
+      } else if (node.hasAttribute("data-tab")) {
+        state.tab = node.getAttribute("data-tab");
+        draw();
+      } else if (node.hasAttribute("data-fold")) {
+        var body = document.getElementById("fold-" + node.getAttribute("data-fold"));
+        if (body) body.classList.toggle("hidden");
+      } else if (node.getAttribute("data-go") === "review") {
+        state.view = "review";
+        state.tab = "statement";
+        draw();
+      } else {
+        toDashboard();
+      }
+    });
+    if (tg && tg.BackButton) tg.BackButton.onClick(toDashboard);
+    draw();
+  }
+
   async function start() {
     var tg = window.Telegram && window.Telegram.WebApp;
     if (tg) {
@@ -92,6 +261,8 @@
       var snap = await decodeSnapshot(param);
       if (snap.probe === true) {
         drawProbe(app, snap, window.location.href.length, otherParts(hash), tg ? tg.colorScheme : "unknown");
+      } else {
+        drawViews(app, snap, tg);
       }
     } catch (e) {
       drawMessage(app, UNREADABLE);
@@ -106,5 +277,6 @@
     }
   }
 
-  return { readParam: readParam, decodeSnapshot: decodeSnapshot };
+  return { readParam: readParam, decodeSnapshot: decodeSnapshot, esc: esc, ago: ago, renderDashboard: renderDashboard,
+           renderReview: renderReview, startView: startView };
 });
