@@ -45,7 +45,8 @@ a {
 
 h2 { margin: 14px 0 6px; font-size: 15px; }
 .asof { color: var(--tg-theme-hint-color, #707579); margin-bottom: 8px; }
-.asof.old { color: #c0392b; font-weight: 600; }
+/* Amber, not red: about 4:1 on both a light and a dark theme's background. */
+.asof.old { color: #b07000; font-weight: 600; }
 .health { padding: 6px 10px; border-radius: 8px; margin: 4px 0; }
 .health.ok { background: #e3f4e6; color: #1e6b2c; }
 .health.red { background: #fbe0de; color: #a32117; }
@@ -75,3 +76,8 @@ h2 { margin: 14px 0 6px; font-size: 15px; }
 .entryhead { font-weight: 600; overflow-wrap: anywhere; }
 .label { margin-top: 6px; color: var(--tg-theme-hint-color, #707579); }
 .foot { margin-top: 14px; font-weight: 600; overflow-wrap: anywhere; }
+
+.row.needs { border-left: 4px solid #d93025; }
+.row.needs .rowtitle { color: #d93025; }
+.entrytitle { margin-top: 2px; overflow-wrap: anywhere; }
+.hint.note { margin: 8px 0; overflow-wrap: anywhere; }
