@@ -140,7 +140,8 @@
       }), snap) + fold;
   }
 
-  var TABS = ["statement", "context", "rubric", "rejections", "files"];
+  var TABS = ["statement", "context", "rubric", "rejections", "feedback", "files"];
+  var FEEDBACK_PANE = "the problem's Feedback pane on the platform";
 
   function text(s) { return '<div class="text">' + esc(s) + "</div>"; }
 
@@ -157,15 +158,51 @@
       '<div class="label">Reply filed:</div>' + text(e.reply) + "</div>";
   }
 
+  // Build 4 (ruling R17): one of the problem's Feedback entries, read-only: its state, title, the gist of the admin's
+  // text, the thread's replies in their order, and the package's own reply. Taps on a reply happen on its message in
+  // the chat, never here.
+  function renderFeedback(e) {
+    var body = e.body ? '<div class="label">Entry:</div>' + text(e.body) : "";
+    var thread = Array.isArray(e.thread) && e.thread.length ? '<div class="label">Thread:</div>' +
+      e.thread.map(function (t) {
+        return '<div class="hint">' + esc((t.author || "?") + " · " + (t.age || "?")) + "</div>" + text(t.text);
+      }).join("") : "";
+    var reply = e.reply ? '<div class="label">Reply (' + (e.as === "reject" ? "reject" : "explain") + "):</div>" +
+      text(e.reply) : "";
+    return '<div class="entry"><div class="entryhead">' + esc(e.state) + "</div>" +
+      '<div class="entrytitle">' + esc(e.title ? e.title : "(no title)") + "</div>" + body + thread + reply + "</div>";
+  }
+
+  // What the size budget cut from the Feedback entries (the review's feedback_cut), said at the top of the tab: a whole
+  // entry text cut to its gist (the final review's P7), and the thread replies and gists left out.
+  function feedbackCut(cut) {
+    var shortened = cut && typeof cut.shortened === "number" ? cut.shortened : 0;
+    var replies = cut && typeof cut.replies === "number" ? cut.replies : 0;
+    var gists = cut && typeof cut.gists === "number" ? cut.gists : 0;
+    if (!shortened && !replies && !gists) return "";
+    var said = [], parts = [];
+    if (shortened) said.push(shortened + (shortened === 1 ? " entry text is cut to its" : " entry texts are cut to their") +
+      " first 300 characters");
+    if (replies) parts.push(replies + (replies === 1 ? " thread reply" : " thread replies"));
+    if (gists) parts.push(gists + (gists === 1 ? " entry text" : " entry texts"));
+    if (parts.length) said.push(parts.join(" and ") + (replies + gists === 1 ? " is" : " are") + " left out");
+    var one = shortened + replies + gists === 1;
+    return '<div class="hint note">' + esc("To fit the phone view, " + said.join(", and ") + ": read " + (one ? "it" : "them") +
+      (shortened ? " whole" : "") + " on " + FEEDBACK_PANE) + "</div>";
+  }
+
   function renderReview(snap, nowSec, tab) {
     var r = snap.review;
     if (!r) return '<p class="hint">No review is loaded.</p>';
     var rubric = Array.isArray(r.rubric) ? r.rubric : [];
     var entries = Array.isArray(r.entries) ? r.entries : [];
     var files = Array.isArray(r.files) ? r.files : [];
+    var feedback = Array.isArray(r.feedback_entries) ? r.feedback_entries : [];
+    var shown = TABS.filter(function (t) { return t !== "feedback" || feedback.length > 0; });
     var names = { statement: "Statement", context: "Context", rubric: "Rubric (" + rubric.length + ")",
-      rejections: "Rejections (" + entries.length + ")", files: "Files (" + files.length + ")" };
-    var cur = TABS.indexOf(tab) >= 0 ? tab : "statement";
+      rejections: "Rejections (" + entries.length + ")", feedback: "Feedback (" + feedback.length + ")",
+      files: "Files (" + files.length + ")" };
+    var cur = shown.indexOf(tab) >= 0 ? tab : "statement";
     var body;
     if (cur === "statement") body = text(r.ps);
     else if (cur === "context") body = text(r.context);
@@ -176,13 +213,15 @@
     } else if (cur === "rejections") {
       // The review's note (autopilot.bundle_note): a filing's reply that can't be read, so boxes are missing here.
       body = (r.note ? '<div class="hint note">' + esc(r.note) + "</div>" : "") + entries.map(renderEntry).join("");
+    } else if (cur === "feedback") {
+      body = feedbackCut(r.feedback_cut) + feedback.map(renderFeedback).join("");
     } else {
       body = '<div class="hint">In the chat, under ' + esc("P" + r.n + "'s") + " Ready message</div>" + files.map(function (f) {
         return '<div class="file">' + esc(f.name + "  " + fileSize(f.size) + "  " +
           (f.role === "ground truth" ? "Ground Truth" : "created data file")) + "</div>";
       }).join("");
     }
-    var tabs = TABS.map(function (t) {
+    var tabs = shown.map(function (t) {
       return '<button class="tab' + (t === cur ? " on" : "") + '" data-tab="' + t + '">' + esc(names[t]) + "</button>";
     }).join("");
     var score = typeof r.job === "number" ? "Job " + r.job + (r.score_text ? ": " + r.score_text : "") : "";
